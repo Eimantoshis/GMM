@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 2 - Image Classifier</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0f172a;     
+      --surface:   #1e293b;      
+      --border:    #334155;      
+      --accent:    #6366f1;     
+      --accent2:   #818cf8;      
+      --text:      #f1f5f9;      
+      --muted:     #94a3b8;      
+      --success:   #22c55e;
+      --warning:   #f59e0b;
+      --error:     #ef4444;
+      --radius:    12px;
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 2.5rem;
+      max-width: 640px;
+    }
+
+    header h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, var(--accent2), #a5b4fc);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: .5rem;
+    }
+
+    header p {
+      color: var(--muted);
+      font-size: .95rem;
+      line-height: 1.6;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 2rem;
+      width: 100%;
+      max-width: 400px;
+      margin: 0 auto;
+      box-shadow: 0 4px 24px rgba(0,0,0,.4);
+    }
+
+    #file-input { margin-bottom: 1rem; width: 100%; }
+
+    #predict-btn {
+      display: block;
+      width: 100%;
+      padding: .85rem;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: var(--radius);
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .2s, transform .1s;
+    }
+    #predict-btn:hover:not(:disabled) { background: var(--accent2); }
+    #predict-btn:active:not(:disabled) { transform: scale(.98); }
+    #predict-btn:disabled {
+      background: var(--border);
+      color: var(--muted);
+      cursor: not-allowed;
+    }
+
+    #result-wrap {
+      display: none;
+      margin-top: 1.5rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--border);
+      text-align: center;
+    }
+
+    #result-class {
+      font-size: 1.5rem;
+      font-weight: bold;
+      margin-bottom: 0.5rem;
+      color: var(--accent2);
+    }
+
+    #result-all {
+      list-style: none;
+      margin-top: 1rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--border);
+    }
+
+    #result-all li {
+      display: flex;
+      justify-content: space-between;
+      padding: 0.4rem 0;
+      font-size: 0.95rem;
+    }
+
+    #result-all li span:last-child {
+      font-weight: 600;
+    }
+
+    #error-wrap {
+      display: none;
+      margin-top: 1.5rem;
+      background: rgba(239,68,68,.1);
+      border: 1px solid var(--error);
+      border-radius: var(--radius);
+      padding: 1rem;
+      color: #fca5a5;
+      font-size: .9rem;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Image Classifier</h1>
+  <p>
+    Upload an image to see if it is a <strong>Cat</strong>,
+    <strong>Dog</strong>, or <strong>Car</strong>.
+  </p>
+</header>
+
+
+<div class="card">
+  <input type="file" id="file-input" accept="image/*" />
+
+  <button id="predict-btn" disabled>Classify</button>
+
+  <div id="error-wrap"></div>
+
+  <div id="result-wrap">
+    <div id="result-class"></div>
+    <div id="result-conf"></div>
+    <ul id="result-all"></ul>
+  </div>
+</div>
+
+<script>
+const API_URL = "/predict";
+
+const fileInput  = document.getElementById("file-input");
+const predictBtn  = document.getElementById("predict-btn");
+const resultWrap  = document.getElementById("result-wrap");
+const resultClass = document.getElementById("result-class");
+const resultConf  = document.getElementById("result-conf");
+const resultAll   = document.getElementById("result-all");
+const errorWrap   = document.getElementById("error-wrap");
+
+let selectedFile = null;
+
+fileInput.addEventListener("change", () => {
+  if (fileInput.files.length > 0) {
+    selectedFile = fileInput.files[0];
+    predictBtn.disabled = false;
+    hideError();
+    hideResults();
+  } else {
+    selectedFile = null;
+    predictBtn.disabled = true;
+  }
+});
+
+predictBtn.addEventListener("click", async () => {
+  if (!selectedFile) return;
+
+  predictBtn.disabled = true;
+  predictBtn.textContent = 'Classifying...';
+  hideError();
+  hideResults();
+
+  try {
+    const formData = new FormData();
+    formData.append("file", selectedFile);
+
+    const response = await fetch(API_URL, {
+      method: "POST",
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData.error || `HTTP error: ${response.status}`);
+    }
+
+    const data = await response.json();
+    showResults(data);
+
+  } catch (err) {
+    if (err.message.includes("Failed to fetch") || err.message.includes("NetworkError")) {
+      showError("Could not connect to server. Check if python app.py is running.");
+    } else {
+      showError(`Error: ${err.message}`);
+    }
+  } finally {
+    predictBtn.textContent = "Classify";
+    predictBtn.disabled = false;
+  }
+});
+
+function showResults(data) {
+  resultClass.textContent = data.class;
+  resultConf.textContent  = `Confidence: ${(data.confidence * 100).toFixed(1)}%`;
+  
+  resultAll.innerHTML = "";
+  // Sort scores descending
+  const sortedScores = Object.entries(data.all_scores).sort((a, b) => b[1] - a[1]);
+  for (const [cls, score] of sortedScores) {
+    const li = document.createElement("li");
+    li.innerHTML = `<span>${cls}</span> <span style="color: ${cls === data.class ? 'var(--success)' : 'var(--text)'}">${(score * 100).toFixed(1)}%</span>`;
+    resultAll.appendChild(li);
+  }
+  
+  resultWrap.style.display = "block";
+}
+
+function showError(msg) {
+  errorWrap.textContent = msg;
+  errorWrap.style.display = "block";
+}
+
+function hideError() {
+  errorWrap.style.display = "none";
+  errorWrap.textContent = "";
+}
+
+function hideResults() {
+  resultWrap.style.display = "none";
+}
+</script>
+</body>
+</html>
