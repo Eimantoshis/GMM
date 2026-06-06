@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 3 - Image Colorization</title>
+  <style>
+    :root {
+      --bg: #0f172a; --surface: #1e293b; --text: #f1f5f9; --accent: #6366f1;
+      --radius: 12px;
+    }
+    body {
+      font-family: system-ui, sans-serif;
+      background: var(--bg); color: var(--text);
+      min-height: 100vh; display: flex; flex-direction: column;
+      align-items: center; padding: 2rem 1rem;
+    }
+    .container {
+      background: var(--surface); padding: 2rem; border-radius: var(--radius);
+      width: 100%; max-width: 800px; text-align: center;
+    }
+    h1 { color: var(--accent); margin-bottom: 1rem; }
+    .upload-area {
+      border: 2px dashed #475569; padding: 2rem; border-radius: var(--radius);
+      margin-bottom: 2rem; cursor: pointer; transition: border 0.3s;
+    }
+    .upload-area:hover { border-color: var(--accent); }
+    input[type="file"] { display: none; }
+    .btn {
+      background: var(--accent); color: white; border: none;
+      padding: 0.75rem 1.5rem; font-weight: 600; border-radius: 8px;
+      cursor: pointer; margin-top: 1rem;
+    }
+    .btn:hover { background: #4f46e5; }
+    
+    .gallery {
+      display: flex; gap: 2rem; margin-top: 2rem; justify-content: center;
+      flex-wrap: wrap;
+    }
+    .img-box {
+      flex: 1; min-width: 250px; max-width: 350px;
+    }
+    .img-box img {
+      width: 100%; border-radius: 8px; display: block;
+      margin-bottom: 0.5rem;
+    }
+    .img-box h3 { font-size: 1.1rem; color: #94a3b8; }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <h1>Grayscale to RGB </h1>
+    <p>Upload a grayscale or color image (will be converted to grayscale)</p>
+
+    <div class="upload-area" id="drop-zone" onclick="document.getElementById('file-input').click()">
+      <p id="file-name">Click to select a file</p>
+      <input type="file" id="file-input" accept="image/*" onchange="handleFile(this.files)" />
+    </div>
+
+    <button class="btn" id="upload-btn" onclick="submitImage()" disabled>Colorize Image!</button>
+
+    <div id="loader" style="display: none; margin-top:1rem; color:#f59e0b;">Model is predicting colors... Please wait.</div>
+    <div id="result-msg" style="margin-top: 1rem;"></div>
+
+    <div class="gallery" id="gallery" style="display: none;">
+      <div class="img-box">
+        <h3 id="input-title">Input (Grayscale)</h3>
+        <img id="input-preview" src="" alt="Input image" />
+      </div>
+      <div class="img-box">
+        <h3>Model Generated RGB</h3>
+        <img id="output-preview" src="" alt="Colorized image" />
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let selectedFile = null;
+    const fileInput = document.getElementById('file-input');
+    const dropZone = document.getElementById('drop-zone');
+    const inputPreview = document.getElementById('input-preview');
+    const outputPreview = document.getElementById('output-preview');
+
+    function handleFile(files) {
+      if (files.length > 0) {
+        selectedFile = files[0];
+        document.getElementById('file-name').innerText = selectedFile.name;
+        document.getElementById('upload-btn').disabled = false;
+        
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          inputPreview.src = e.target.result;
+          inputPreview.style.filter = "grayscale(100%)"; // Visually show it as gray
+          document.getElementById('gallery').style.display = 'flex';
+          outputPreview.src = "";
+          outputPreview.alt = "";
+        };
+        reader.readAsDataURL(selectedFile);
+      }
+    }
+
+    async function submitImage() {
+      if (!selectedFile) return;
+
+      const formData = new FormData();
+      formData.append("file", selectedFile);
+
+      document.getElementById('loader').style.display = 'block';
+      document.getElementById('result-msg').innerText = '';
+      document.getElementById('upload-btn').disabled = true;
+
+      try {
+        const response = await fetch('/colorize', {
+          method: 'POST',
+          body: formData
+        });
+
+        const data = await response.json();
+        if (data.success) {
+          outputPreview.src = data.colorized_image;
+          outputPreview.alt = "Colorized output";
+          document.getElementById('result-msg').innerText = data.message;
+          document.getElementById('result-msg').style.color = '#22c55e';
+        } else {
+          document.getElementById('result-msg').innerText = "Error: " + (data.error || "Unknown");
+          document.getElementById('result-msg').style.color = '#ef4444';
+        }
+      } catch (error) {
+        document.getElementById('result-msg').innerText = "Failed to connect to the server.";
+        document.getElementById('result-msg').style.color = '#ef4444';
+      } finally {
+        document.getElementById('loader').style.display = 'none';
+        document.getElementById('upload-btn').disabled = false;
+      }
+    }
+  </script>
+</body>
+</html>
